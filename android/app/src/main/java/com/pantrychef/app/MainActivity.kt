@@ -34,6 +34,10 @@ import org.json.JSONArray
  * it, with a "Save to Pantry Chef" button. The button runs the website's own recipe reader
  * (MyRecipes.extractorCode()) on the page being viewed, and hands what it read back to Pantry Chef
  * (window.PantryChefSave), which keeps it in My recipes.
+ *
+ * A recipe page can also be saved without tapping the button: share it to Pantry Chef from
+ * another app (Chrome's Share menu), or paste its address into Pantry Chef's "Add from a web
+ * address" box. The page opens in the built-in browser and is saved as soon as it has loaded.
  */
 class MainActivity : Activity() {
 
@@ -45,6 +49,12 @@ class MainActivity : Activity() {
 
     /** The recipe reader, as code, read from the Pantry Chef website once it has loaded. */
     private var extractor: String? = null
+
+    /** Save the page in the browser as soon as it has loaded (shared or pasted address). */
+    private var autoSave = false
+
+    /** An address shared to the app before Pantry Chef itself had loaded. */
+    private var pendingShare: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,6 +77,7 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String) {
                 view.evaluateJavascript("window.MyRecipes ? window.MyRecipes.extractorCode() : null") { result ->
                     if (result != null && result != "null") extractor = jsString(result)
+                    pendingShare?.let { pendingShare = null; saveFromUrl(it) }
                 }
             }
         }
@@ -114,6 +125,13 @@ class MainActivity : Activity() {
                 try { startActivity(Intent(Intent.ACTION_VIEW, url)) } catch (_: Exception) {}
                 return true
             }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                if (!autoSave || !url.startsWith("http")) return
+                autoSave = false
+                // Give pages that add their recipe details with a script a moment to do so.
+                view.postDelayed({ if (browserPanel.visibility == View.VISIBLE) saveRecipe(automatic = true) }, 1500)
+            }
         }
         browser.webChromeClient = object : WebChromeClient() {
             override fun onReceivedTitle(view: WebView, title: String?) {
@@ -145,6 +163,31 @@ class MainActivity : Activity() {
         setContentView(root)
 
         if (savedInstanceState != null) app.restoreState(savedInstanceState) else app.loadUrl(APP_URL)
+        handleShare(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    /** A page shared from another app: its address is somewhere in the shared text. */
+    private fun handleShare(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        val url = Regex("https?://\\S+").find(text)?.value?.trimEnd('.', ',', ')', '"', '\'') ?: run {
+            Toast.makeText(this, "That didn't include a web address.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (extractor == null) pendingShare = url else saveFromUrl(url)
+    }
+
+    /** Opens a recipe page in the built-in browser and saves it once it has loaded. */
+    private fun saveFromUrl(url: String) {
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+        autoSave = true
+        Toast.makeText(this, "Opening the recipe to save it…", Toast.LENGTH_SHORT).show()
+        openBrowser(url)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -197,12 +240,13 @@ class MainActivity : Activity() {
     }
 
     private fun closeBrowser() {
+        autoSave = false
         browserPanel.visibility = View.GONE
         browser.loadUrl("about:blank")
     }
 
     /** Reads the recipe on the page in the browser and gives it to Pantry Chef. */
-    private fun saveRecipe() {
+    private fun saveRecipe(automatic: Boolean = false) {
         val code = extractor
         if (code == null) {
             Toast.makeText(this, "Pantry Chef is still loading. Try again in a moment.", Toast.LENGTH_SHORT).show()
@@ -211,7 +255,10 @@ class MainActivity : Activity() {
         browser.evaluateJavascript(code) { result ->
             val json = if (result == null || result == "null") "" else jsString(result)
             if (json.isEmpty()) {
-                Toast.makeText(this, "No recipe found on this page.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this,
+                    if (automatic) "No recipe found on this page. If it's a list or a home page, open the recipe itself and tap Save."
+                    else "No recipe found on this page.",
+                    Toast.LENGTH_LONG).show()
                 return@evaluateJavascript
             }
             // `result` is the JSON as a JavaScript string literal, so this passes it on unchanged.
@@ -241,6 +288,11 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun openBrowser(url: String) {
             runOnUiThread { this@MainActivity.openBrowser(url) }
+        }
+
+        @JavascriptInterface
+        fun saveFromUrl(url: String) {
+            runOnUiThread { this@MainActivity.saveFromUrl(url) }
         }
     }
 

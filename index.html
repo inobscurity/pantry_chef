@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Pantry Chef</title>
-  <link rel="stylesheet" href="styles.css?v=202611191119">
+  <link rel="stylesheet" href="styles.css?v=202612130207">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -57,6 +57,12 @@
         <details class="basics myrecipes" id="my-recipes">
           <summary>My recipes: <span id="my-summary">none saved yet</span></summary>
           <p id="save-msg" class="save-msg" role="status"></p>
+          <div id="add-url-form" class="add-row">
+            <label for="add-url" class="visually-hidden">Web address of a recipe</label>
+            <input id="add-url" type="url" inputmode="url" placeholder="Paste a recipe's web address">
+            <button type="button" id="add-url-btn" class="btn secondary">Add</button>
+          </div>
+          <p class="android-only hint">Or, in Chrome, tap <strong>Share</strong> on a recipe page and choose <strong>Pantry Chef</strong>.</p>
           <ul id="my-list" class="my-list"></ul>
           <p>Save recipes from any recipe website (taste.com.au, RecipeTin Eats, BBC Good Food…) with the
             <strong>Save to Pantry Chef</strong> bookmark. Open a recipe, tap the bookmark, and it's added here
@@ -122,15 +128,15 @@
     and the <a href="https://archive.org" target="_blank" rel="noopener">Internet Archive</a>.
   </footer>
 
-  <script src="js/core.js?v=202611191119"></script>
-  <script src="js/mealdb.js?v=202611191119"></script>
-  <script src="js/spoonacular.js?v=202611191119"></script>
-  <script src="js/wikibooks.js?v=202611191119"></script>
-  <script src="js/forkrecipe.js?v=202611191119"></script>
-  <script src="js/books.js?v=202611191119"></script>
-  <script src="js/gov.js?v=202611191119"></script>
-  <script src="js/web.js?v=202611191119"></script>
-  <script src="js/myrecipes.js?v=202611191119"></script>
-  <script src="js/app.js?v=202611191119"></script>
+  <script src="js/core.js?v=202612130207"></script>
+  <script src="js/mealdb.js?v=202612130207"></script>
+  <script src="js/spoonacular.js?v=202612130207"></script>
+  <script src="js/wikibooks.js?v=202612130207"></script>
+  <script src="js/forkrecipe.js?v=202612130207"></script>
+  <script src="js/books.js?v=202612130207"></script>
+  <script src="js/gov.js?v=202612130207"></script>
+  <script src="js/web.js?v=202612130207"></script>
+  <script src="js/myrecipes.js?v=202612130207"></script>
+  <script src="js/app.js?v=202612130207"></script>
 </body>
 </html>

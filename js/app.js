@@ -134,6 +134,32 @@
     return !!saved;
   };
 
+  // "Add from a web address": in the Android app, the page is opened in its browser and saved
+  // as soon as it loads. A web page can't read another site's page itself (browsers don't allow
+  // it), so in a browser the page opens in a new tab, to save with the bookmark.
+  function addFromUrl() {
+    let url = $('add-url').value.trim();
+    if (/\s/.test(url)) url = '';
+    if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+    try { const u = new URL(url); url = u.hostname.includes('.') ? u.href : ''; } catch (_) { url = ''; }
+    if (!url) { $('save-msg').textContent = "That doesn't look like a web address."; return; }
+    $('add-url').value = '';
+    const android = window.PantryChefAndroid;
+    if (android && typeof android.saveFromUrl === 'function') {
+      $('save-msg').textContent = 'Opening the page to save its recipe…';
+      android.saveFromUrl(url);
+    } else if (android) {
+      $('save-msg').textContent = 'Tap Save to Pantry Chef at the bottom of the page. (The newest version of the app saves it for you.)';
+      android.openBrowser(url);
+    } else {
+      $('save-msg').textContent = 'The page has opened in a new tab: tap your Save to Pantry Chef bookmark there.';
+      window.open(url, '_blank', 'noopener');
+    }
+  }
+  $('add-url-btn').addEventListener('click', addFromUrl);
+  // Enter in this box adds the address, not an ingredient (it sits inside the ingredients form).
+  $('add-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addFromUrl(); } });
+
   // In the Android app, links to other sites open in the app's own browser, which has the Save
   // button, instead of leaving the app.
   document.addEventListener('click', (e) => {
