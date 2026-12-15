@@ -291,6 +291,22 @@ a { color: var(--accent); }
 }
 .courses .course.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
 .courses .course .count { font-size: 12px; opacity: .8; }
+.sortfilter .sort { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sortfilter select { font: inherit; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: inherit; }
+.sortfilter .filters { margin-top: 10px; }
+.sortfilter .filters summary { cursor: pointer; font-weight: 600; }
+.sortfilter .filters .course-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.sortfilter .filter-label { margin-top: 8px; color: var(--muted); font-size: 14px; }
+.sortfilter .course {
+  font: inherit; font-size: 14px; cursor: pointer; border-radius: 999px; padding: 6px 12px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--muted);
+  display: inline-flex; gap: 6px; align-items: center;
+}
+.sortfilter .course.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+.sortfilter .course .count { font-size: 12px; opacity: .8; }
+.filter-text { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.filter-text span { min-width: 6.5em; color: var(--muted); font-size: 14px; }
+.filter-text input { flex: 1; min-width: 12em; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: inherit; }
 .site-links { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; padding: 0; margin: 4px 0; }
 .site-links a { font-weight: 600; }
 .site-words { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }

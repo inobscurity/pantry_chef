@@ -417,6 +417,9 @@
     String.raw`\b(?:remed(?:y|ies)|cure for|liniments?|salves?|ointments?|poultices?|plasters?|pomades?|perfumes?|cologne|tooth-?ache|tooth-?powder|cholera|dysentery|colic|chilblains|freckles|wrinkles|rheumatism|coughs?)\b`,
     String.raw`^(?:relief for|corns|ants|flies|moths|rats|mice|bugs|bed-?bugs|cockroaches|black lace)$`,
     String.raw`\bsmelling salts\b`,
+    // Website round-ups and articles: "40 Best Game Day Recipes", "How Long to Boil Chicken Thighs".
+    String.raw`^(?:the\s+|our\s+)?\d+\+?\s+(?:[\w'’&-]+\s+){0,6}(?:recipes|ideas|dishes|meals|dinners|ways)\b`,
+    String.raw`^(?:how long|how much|what (?:is|are|to)|why |is it |can you |do you |the best way to store)\b`,
   ].join('|'), 'i');
 
   // "Tea, Coffee, Etc" or "Pies, Puddings, Etc" is a chapter. "Beef Steak or Chops, Etc" and

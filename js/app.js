@@ -12,6 +12,8 @@
     spoonKey: load('spoonKey', ''),
     main: load('main', ''),  // the ingredient chosen as the main one; only recipes using it are shown
     courses: load('courses', Core.DEFAULT_COURSES.slice()), // which courses are shown: mains and soups at first
+    // How each group is sorted and filtered (kept between visits).
+    view: Object.assign({ sort: 'best', sources: [], favouritesOnly: false, methodOnly: false, include: '', exclude: '' }, load('view', {})),
     recipes: [],   // recipes from the last search, from every source
     groups: [],
     found: [],     // per source: { name, count } or { name, error }
@@ -438,9 +440,132 @@
   const COURSE_LABEL = { main: 'Main', soup: 'Soup', side: 'Side', starter: 'Starter', sauce: 'Sauce or extra', dessert: 'Dessert or baking', other: 'Other' };
   const courseLabel = (id) => COURSE_LABEL[id] || '';
 
-  // The groups, with only the courses you've chosen.
+  // ---- sorting and filtering within each group -----------------------------------------
+
+  // Where a recipe is from, in a few kinds: "Classic cookbooks", "Recipe websites", "Spoonacular"…
+  function sourceKind(recipe) {
+    if (recipe.sourceGroup) return recipe.sourceGroup;
+    if (/spoonacular/i.test(recipe.sourceName || '')) return 'Spoonacular';
+    return recipe.sourceName || 'Other';
+  }
+
+  // Whether the method can be read in the app (most website recipes link to the site for it).
+  const hasMethod = (recipe) => !recipe.methodOn || (recipe.steps && recipe.steps.length > 0);
+
+  // "Takes 1 hr 20 min" → 80; unknown → Infinity.
+  function minutes(recipe) {
+    const text = `${recipe.category || ''} ${(recipe.tags || []).join(' ')}`;
+    const m = text.match(/(?:(\d+)\s*hr?s?)?\s*(?:(\d+)\s*min)/i) || text.match(/(\d+)\s*hr?s?\b/i);
+    if (!m) return Infinity;
+    const n = m.length === 3 ? (Number(m[1] || 0) * 60 + Number(m[2] || 0)) : Number(m[1]) * 60;
+    return n > 0 ? n : Infinity;
+  }
+
+  const SORTS = [
+    { id: 'best', label: 'Best match' },
+    { id: 'yours', label: 'Uses most of yours' },
+    { id: 'fewest', label: 'Fewest ingredients' },
+    { id: 'quickest', label: 'Quickest first' },
+    { id: 'favourites', label: 'Favourites first' },
+    { id: 'name', label: 'Name, A to Z' },
+  ];
+  const SORT_KEYS = {
+    best: null,   // the order the search worked out: closest first
+    yours: (a, b) => b.usedYours - a.usedYours,
+    fewest: (a, b) => a.recipe.ingredients.length - b.recipe.ingredients.length,
+    quickest: (a, b) => minutes(a.recipe) - minutes(b.recipe),
+    favourites: (a, b) => isFavourite(b.recipe.id) - isFavourite(a.recipe.id),
+    name: (a, b) => a.recipe.name.localeCompare(b.recipe.name),
+  };
+
+  // "nuts, mushroom" → ['nuts', 'mushroom']
+  const wordsOf = (text) => String(text || '').split(/[,;]+/).map((w) => w.trim()).filter(Boolean);
+  // Words that stand for a group of ingredients, for "Leave out: nuts" and the like.
+  const FOOD_GROUPS = {
+    nut: ['nut', 'almond', 'walnut', 'pecan', 'cashew', 'peanut', 'hazelnut', 'pistachio', 'macadamia', 'pine nut', 'brazil nut', 'chestnut', 'praline', 'marzipan', 'nutella'],
+    dairy: ['milk', 'cheese', 'cream', 'butter', 'yoghurt', 'yogurt', 'buttermilk', 'ghee', 'parmesan', 'mozzarella', 'cheddar', 'feta', 'ricotta', 'custard'],
+    shellfish: ['prawn', 'shrimp', 'crab', 'lobster', 'crayfish', 'scallop', 'mussel', 'clam', 'oyster', 'squid', 'calamari', 'octopus'],
+    seafood: ['fish', 'salmon', 'tuna', 'cod', 'snapper', 'barramundi', 'trout', 'anchovy', 'sardine', 'prawn', 'shrimp', 'crab', 'lobster', 'scallop', 'mussel', 'clam', 'oyster', 'squid', 'calamari', 'octopus'],
+    meat: ['beef', 'pork', 'lamb', 'chicken', 'turkey', 'duck', 'veal', 'bacon', 'ham', 'sausage', 'mince', 'steak', 'venison', 'kangaroo', 'goat', 'mutton', 'chorizo', 'salami', 'prosciutto'],
+    gluten: ['flour', 'bread', 'pasta', 'noodle', 'breadcrumb', 'couscous', 'barley', 'rye', 'semolina', 'spaghetti', 'pastry', 'wheat'],
+  };
+  const expand = (word) => {
+    const w = Core.normalize(word);
+    return FOOD_GROUPS[w] || FOOD_GROUPS[w.replace(/s$/, '')] || [word];
+  };
+  const mentions = (recipe, word) => expand(word).some((w) => recipe.name.toLowerCase().includes(w.toLowerCase())
+    || recipe.ingredients.some((i) => Core.ingredientMatches(w, Core.nameOf(i))));
+
+  function passesFilters(entry) {
+    const v = state.view;
+    const r = entry.recipe;
+    if (!state.courses.includes(courseOf(r))) return false;
+    if (v.sources.length && !v.sources.includes(sourceKind(r))) return false;
+    if (v.favouritesOnly && !isFavourite(r.id)) return false;
+    if (v.methodOnly && !hasMethod(r)) return false;
+    if (wordsOf(v.include).some((w) => !mentions(r, w))) return false;
+    if (wordsOf(v.exclude).some((w) => mentions(r, w))) return false;
+    return true;
+  }
+
+  // The groups, with only the courses and recipes you've chosen, sorted your way.
   function visibleGroups() {
-    return state.groups.map((g) => Object.assign({}, g, { recipes: g.recipes.filter((e) => state.courses.includes(courseOf(e.recipe))) }));
+    const key = SORT_KEYS[state.view.sort];
+    return state.groups.map((g) => {
+      const recipes = g.recipes.filter(passesFilters);
+      if (key) recipes.sort((a, b) => key(a, b) || g.recipes.indexOf(a) - g.recipes.indexOf(b));
+      return Object.assign({}, g, { recipes });
+    });
+  }
+
+  function setView(change) {
+    Object.assign(state.view, change);
+    save('view', state.view);
+    renderResults();
+  }
+
+  const filtersOn = () => {
+    const v = state.view;
+    return v.sources.length + (v.favouritesOnly ? 1 : 0) + (v.methodOnly ? 1 : 0) + (v.include ? 1 : 0) + (v.exclude ? 1 : 0);
+  };
+
+  let filtersOpen = false;
+
+  // "Sort: [Best match ▾]  Filters (2) ▸": sources, favourites, method in the app, with / without.
+  function sortAndFilter() {
+    const v = state.view;
+    const kinds = new Map();
+    for (const g of state.groups) for (const e of g.recipes) {
+      if (state.courses.includes(courseOf(e.recipe))) kinds.set(sourceKind(e.recipe), (kinds.get(sourceKind(e.recipe)) || 0) + 1);
+    }
+    const chip = (label, on, onclick, count) => el('button', {
+      type: 'button', class: 'course' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', onclick,
+    }, label, count == null ? null : el('span', { class: 'count' }, String(count)));
+    const textBox = (id, label, value, placeholder) => el('label', { class: 'filter-text', for: id },
+      el('span', null, label),
+      el('input', {
+        id, type: 'text', value, placeholder, autocomplete: 'off',
+        onchange: (e) => setView({ [id === 'filter-include' ? 'include' : 'exclude']: e.target.value.trim() }),
+        onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } },
+      }));
+    const n = filtersOn();
+    const details = el('details', { class: 'filters', open: filtersOpen || undefined, ontoggle: (e) => { filtersOpen = e.target.open; } },
+      el('summary', null, n ? `Filters (${n} on)` : 'Filters'),
+      el('div', { class: 'filter-label' }, 'From'),
+      el('div', { class: 'course-buttons' }, [...kinds.entries()].sort((a, b) => b[1] - a[1]).map(([kind, count]) =>
+        chip(kind, v.sources.includes(kind),
+          () => setView({ sources: v.sources.includes(kind) ? v.sources.filter((k) => k !== kind) : [...v.sources, kind] }), count))),
+      el('div', { class: 'course-buttons' },
+        chip('★ Favourites only', v.favouritesOnly, () => setView({ favouritesOnly: !v.favouritesOnly })),
+        chip('Method in the app', v.methodOnly, () => setView({ methodOnly: !v.methodOnly }))),
+      textBox('filter-include', 'Must have', v.include, 'e.g. cheese, bacon'),
+      textBox('filter-exclude', 'Leave out', v.exclude, 'e.g. nuts, mushroom'),
+      n ? el('button', { type: 'button', class: 'btn link inline', onclick: () => setView({ sources: [], favouritesOnly: false, methodOnly: false, include: '', exclude: '' }) }, 'Clear filters') : null);
+    return el('div', { class: 'card notice sortfilter' },
+      el('label', { class: 'sort', for: 'sort-by' }, el('strong', null, 'Sort each group by '),
+        el('select', { id: 'sort-by', onchange: (e) => setView({ sort: e.target.value }) },
+          SORTS.map((s) => el('option', { value: s.id, selected: s.id === v.sort || undefined }, s.label)))),
+      details);
   }
 
   function toggleCourse(id) {
@@ -554,6 +679,7 @@
     const groups = visibleGroups();
     top.push(searchedLine(groups));
     top.push(courseButtons());
+    top.push(sortAndFilter());
     top.push(tasteSearch());
     if (state.main) {
       top.push(el('div', { class: 'card notice stale' },
@@ -567,7 +693,7 @@
     if (!total) {
       $('results').replaceChildren(...top, el('div', { class: 'card error' },
         hidden
-          ? [el('strong', null, `No recipes of the kinds you've chosen. `), `${plural(hidden, 'other recipe')} matched: tap a kind above to see them.`]
+          ? [el('strong', null, `No recipes match what you've chosen. `), `${plural(hidden, 'other recipe')} matched: change the kinds or filters above to see them.`]
           : [el('strong', null, 'No recipes found within 3 extra ingredients. '),
             'Try adding more ingredients or basics, or more general names, such as "chicken" rather than "chicken thighs".',
             state.main ? ` Or clear ${state.main} as the main ingredient.` : '']));
