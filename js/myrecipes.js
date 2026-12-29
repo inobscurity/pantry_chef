@@ -248,7 +248,52 @@
     return all(storage).filter((r) => r.ingredients.some((ing) => mains.some((m) => Core.ingredientMatches(m, ing.name))));
   }
 
-  const api = { bookmarkHref, extractorCode, save, remove, all, findRecipes, _internal: { extract, duration, load, markGarnish } };
+  // ---- backup -----------------------------------------------------------------------
+
+  // Your saved recipes as they're stored, for a backup.
+  function exportAll(storage) {
+    return load(storage);
+  }
+
+  // A saved recipe from a backup, checked and tidied (a backup is a file anyone could edit), or null.
+  function clean(r) {
+    if (!r || typeof r !== 'object') return null;
+    const id = String(r.id || '');
+    const name = short(r.name, 150).trim();
+    if (!/^my-[a-z0-9-]{1,80}$/.test(id) || !name || !Array.isArray(r.ingredients)) return null;
+    const ingredients = r.ingredients.slice(0, 60)
+      .map((i) => (i && typeof i === 'object' ? { name: short(i.name, 200).trim(), measure: short(i.measure, 60).trim() } : null))
+      .filter((i) => i && i.name);
+    if (!ingredients.length) return null;
+    return {
+      id, name, ingredients,
+      steps: Array.isArray(r.steps) ? r.steps.slice(0, 60).map((s) => short(s, 1200).trim()).filter(Boolean) : [],
+      image: safeUrl(r.image), url: safeUrl(r.url), site: short(r.site, 80), category: short(r.category, 80),
+      serves: short(r.serves, 40), time: short(r.time, 30),
+      saved: /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(String(r.saved || '')) ? r.saved : new Date().toISOString(),
+    };
+  }
+
+  /*
+   * Adds the recipes in a backup to the ones saved here. Nothing is deleted: a recipe already
+   * here is replaced only by a copy saved more recently. Returns { added, updated, skipped }.
+   */
+  function importAll(list, storage) {
+    const mine = load(storage);
+    const at = new Map(mine.map((r, i) => [r.id, i]));
+    let added = 0; let updated = 0; let skipped = 0;
+    for (const raw of Array.isArray(list) ? list : []) {
+      const r = clean(raw);
+      if (!r) { skipped++; continue; }
+      if (!at.has(r.id)) { at.set(r.id, mine.length); mine.push(r); added++; continue; }
+      const i = at.get(r.id);
+      if (String(r.saved) > String(mine[i].saved || '')) { mine[i] = r; updated++; }
+    }
+    if (!store(mine, storage)) throw new Error("There isn't room on this device to keep them all.");
+    return { added, updated, skipped };
+  }
+
+  const api = { bookmarkHref, extractorCode, save, remove, all, findRecipes, exportAll, importAll, _internal: { extract, duration, load, markGarnish, clean } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MyRecipes = api;
 })(typeof self !== 'undefined' ? self : this);

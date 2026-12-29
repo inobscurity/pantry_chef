@@ -204,6 +204,130 @@
       }, '×'))));
   }
 
+  // ---- backup: export and import -----------------------------------------------------
+  // One piece of text (JSON) holding My recipes, Favourites, your ingredients and basics.
+
+  const safeHref = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u).slice(0, 2000) : '');
+  const str = (x, n) => String(x == null ? '' : x).slice(0, n);
+
+  // A favourite from a backup, keeping only what the app uses, checked (a backup can be edited).
+  function cleanFavourite(r) {
+    if (!r || typeof r !== 'object' || !/^[A-Za-z0-9_.:-]{1,200}$/.test(String(r.id || '')) || !r.name || !Array.isArray(r.ingredients)) return null;
+    const links = {};
+    if (r.links && typeof r.links === 'object') {
+      for (const [k, v] of Object.entries(r.links).slice(0, 50)) {
+        if (/^\d+$/.test(k) && v && /^[A-Za-z0-9_.:-]{1,200}$/.test(String(v.id || ''))) links[k] = { id: String(v.id), name: str(v.name, 150) };
+      }
+    }
+    return {
+      id: String(r.id), name: str(r.name, 150), dedupeKey: str(r.dedupeKey, 200),
+      sourceName: str(r.sourceName, 150), sourceGroup: str(r.sourceGroup, 60),
+      source: safeHref(r.source), sourceLabel: str(r.sourceLabel, 80), image: safeHref(r.image), thumb: safeHref(r.thumb),
+      area: str(r.area, 120), category: str(r.category, 80), tags: Array.isArray(r.tags) ? r.tags.slice(0, 10).map((t) => str(t, 60)) : [],
+      courseHint: str(r.courseHint, 20), note: str(r.note, 600), methodOn: str(r.methodOn, 80), youtube: safeHref(r.youtube),
+      steps: Array.isArray(r.steps) ? r.steps.slice(0, 60).map((s) => str(s, 2000)) : [],
+      links,
+      ingredients: r.ingredients.slice(0, 80).filter((i) => i && typeof i === 'object' && i.name).map((i) => {
+        const out = { name: str(i.name, 200), measure: str(i.measure, 60) };
+        if (i.match) out.match = str(i.match, 120);
+        if (i.optional) out.optional = true;
+        if (i.subRecipe && /^[A-Za-z0-9_.:-]{1,200}$/.test(String(i.subRecipe.id || ''))) out.subRecipe = { id: String(i.subRecipe.id), name: str(i.subRecipe.name, 150) };
+        return out;
+      }),
+      credit: r.credit && typeof r.credit === 'object' ? { text: str(r.credit.text, 300), licence: str(r.credit.licence, 120), licenceUrl: safeHref(r.credit.licenceUrl) } : null,
+      complete: true,
+      favouritedAt: str(r.favouritedAt, 30),
+    };
+  }
+
+  function backupText() {
+    return JSON.stringify({
+      app: 'Pantry Chef', kind: 'backup', version: 1, exported: new Date().toISOString(),
+      myRecipes: window.MyRecipes.exportAll(), favourites: favourites(), pantry: state.pantry, basics: state.basics,
+    });
+  }
+
+  function importBackup(text) {
+    let data;
+    try { data = JSON.parse(String(text || '').trim()); } catch (_) { data = null; }
+    if (!data || data.kind !== 'backup' || data.app !== 'Pantry Chef') {
+      $('backup-msg').textContent = "That isn't a Pantry Chef backup. Copy the whole backup text, from { to }.";
+      return;
+    }
+    const parts = [];
+    try {
+      const r = window.MyRecipes.importAll(data.myRecipes || []);
+      parts.push(`${plural(r.added, 'recipe')} added to My recipes` + (r.updated ? `, ${r.updated} updated` : ''));
+    } catch (e) { parts.push(e.message); }
+    const favs = favourites();
+    const have = new Set(favs.map((f) => f.id));
+    let newFavs = 0;
+    for (const f of Array.isArray(data.favourites) ? data.favourites : []) {
+      const c = cleanFavourite(f);
+      if (c && !have.has(c.id)) { favs.push(c); have.add(c.id); newFavs++; }
+    }
+    save('favourites', favs);
+    parts.push(`${plural(newFavs, 'favourite')} added`);
+    // Ingredients and basics: add any you don't already have.
+    const addAll = (list, more) => {
+      let n = 0;
+      for (const x of Array.isArray(more) ? more : []) {
+        const v = str(x, 60).trim();
+        if (v && !list.some((y) => Core.normalize(y) === Core.normalize(v))) { list.push(v); n++; }
+      }
+      return n;
+    };
+    const ing = addAll(state.pantry, data.pantry);
+    const bas = addAll(state.basics, data.basics);
+    if (ing) { pantryChanged(); parts.push(`${plural(ing, 'ingredient')} added to your list`); }
+    if (bas) { basicsChanged(); parts.push(`${plural(bas, 'basic')} added`); }
+    renderMyRecipes();
+    renderFavourites();
+    if (state.searched) state.stale = true, renderResults();
+    $('backup-msg').textContent = 'Imported: ' + parts.join('; ') + '.';
+    $('import-text').value = '';
+  }
+
+  $('export-btn').addEventListener('click', () => {
+    $('export-text').value = backupText();
+    $('export-box').hidden = false;
+    $('import-box').hidden = true;
+    const n = window.MyRecipes.exportAll().length;
+    const f = favourites().length;
+    $('backup-msg').textContent = `Backup ready: ${plural(n, 'saved recipe')} and ${plural(f, 'favourite')}.`;
+  });
+  $('export-copy').addEventListener('click', async () => {
+    const box = $('export-text');
+    let ok = false;
+    try { await navigator.clipboard.writeText(box.value); ok = true; } catch (_) {
+      box.focus(); box.select();
+      try { ok = document.execCommand('copy'); } catch (__) { ok = false; }
+    }
+    $('backup-msg').textContent = ok ? 'Copied. Paste it somewhere safe, such as an email to yourself or a note.'
+      : 'Copy the text in the box: press and hold it, then Select all and Copy.';
+  });
+  $('export-download').addEventListener('click', () => {
+    const blob = new Blob([backupText()], { type: 'application/json' });
+    const a = el('a', { href: URL.createObjectURL(blob), download: `pantry-chef-backup-${new Date().toISOString().slice(0, 10)}.json` });
+    document.body.append(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  });
+  $('import-show').addEventListener('click', () => {
+    $('import-box').hidden = false;
+    $('export-box').hidden = true;
+    $('backup-msg').textContent = '';
+    $('import-text').focus();
+  });
+  $('import-btn').addEventListener('click', () => importBackup($('import-text').value));
+  $('import-file').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (file.size > 20e6) { $('backup-msg').textContent = 'That file is too big to be a Pantry Chef backup.'; return; }
+    importBackup(await file.text());
+    e.target.value = '';
+  });
+
   function renderMyRecipes() {
     const list = window.MyRecipes.all();
     $('my-summary').textContent = list.length ? `${list.length} saved` : 'none saved yet';

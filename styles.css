@@ -329,5 +329,8 @@ a { color: var(--accent); }
 .android-only { display: none; }
 .in-android-app .android-only { display: block; }
 .in-android-app .web-only { display: none; }
+#backup textarea { width: 100%; box-sizing: border-box; font: 13px/1.4 ui-monospace, monospace; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: inherit; }
+#backup .actions { margin: 8px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.file-btn { cursor: pointer; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #add-url-form { margin: 8px 0; }

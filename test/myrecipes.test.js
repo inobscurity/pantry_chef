@@ -87,3 +87,25 @@ test('garnish lines at the end of a saved recipe are optional, and garlic cloves
   assert.deepEqual(status, ['have', 'have', 'staple', 'need', 'optional', 'optional', 'optional']);
   assert.equal(Core.ingredientMatches('garlic', 'Garlic bread'), false);
 });
+
+test('backup: saved recipes export and import, merging without deleting, and bad entries are skipped', () => {
+  const box = new Map();
+  const storage = { getItem: (k) => (box.has(k) ? box.get(k) : null), setItem: (k, v) => box.set(k, v) };
+  const a = My.save({ n: 'Pumpkin Soup', i: ['1 pumpkin', '1 onion'], s: ['Cook.'], u: 'https://example.com/soup' }, { storage });
+  const backup = JSON.parse(JSON.stringify(My.exportAll(storage)));
+  // On another device: one recipe already there, then the backup arrives with a bad entry.
+  const box2 = new Map();
+  const storage2 = { getItem: (k) => (box2.has(k) ? box2.get(k) : null), setItem: (k, v) => box2.set(k, v) };
+  My.save({ n: 'Fried Rice', i: ['rice', 'egg'], u: 'https://example.com/rice' }, { storage: storage2 });
+  const bad = { id: 'my-x', name: 'Evil', ingredients: [{ name: 'a' }], url: 'javascript:alert(1)', image: 'data:x' };
+  const result = My.importAll([...backup, bad, { id: '../etc', name: 'x', ingredients: [] }], storage2);
+  assert.deepEqual(result, { added: 2, updated: 0, skipped: 1 });
+  const all = My.exportAll(storage2);
+  assert.deepEqual(all.map((r) => r.name).sort(), ['Evil', 'Fried Rice', 'Pumpkin Soup']);
+  const evil = all.find((r) => r.name === 'Evil');
+  assert.equal(evil.url, '');
+  assert.equal(evil.image, '');
+  // Importing again changes nothing.
+  assert.deepEqual(My.importAll(backup, storage2), { added: 0, updated: 0, skipped: 0 });
+  assert.equal(a.name, 'Pumpkin Soup');
+});
