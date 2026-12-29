@@ -25,13 +25,13 @@
       if (!o || typeof o !== 'object') return null;
       if (Array.isArray(o)) { for (var i = 0; i < o.length; i++) { var r = find(o[i]); if (r) return r; } return null; }
       if (isRecipe(o)) return o;
-      return find(o['@graph']) || find(o.mainEntity) || null;
+      return find(o['@graph']) || find(o.mainEntity) || find(o.mainEntityOfPage) || null;
     }
     var recipe = null;
     var scripts = document.querySelectorAll('script[type="application/ld+json"]');
     for (var i = 0; i < scripts.length && !recipe; i++) { try { recipe = find(JSON.parse(scripts[i].textContent)); } catch (e) {} }
-    if (!recipe) return null;
     function text(x) {   // plain text from text that may hold HTML; DOMParser runs no scripts
+      if (x && typeof x === 'object') x = x.text || x.name || '';   // {"@type":"HowToSupply","name":…}
       var doc = new DOMParser().parseFromString(String(x == null ? '' : x), 'text/html');
       return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
     }
@@ -44,12 +44,83 @@
       });
       return out;
     }
+
+    // The page itself, for sites whose recipe details are missing or incomplete: the lists under
+    // the "Ingredients" heading, and the steps under "Method" (or "Instructions", "Directions").
+    var ING = /^(?:ingredients?|what you(?:'|’)?ll need|you(?:'|’)?ll need|you will need)\s*:?$/i;
+    var METHOD = /^(?:method|instructions?|directions?|steps|preparation|how to make(?: it)?|to make)\s*:?$/i;
+    var STOP = /^(?:notes?|tips?|nutrition|serving suggestions?|you might also like|related|share|reviews?|comments?|equipment|shop the|products?)\b/i;
+    function label(el) { return (el.textContent || '').replace(/\s+/g, ' ').trim(); }
+    function headings(re) {
+      var found = [];
+      var all = document.querySelectorAll('h1,h2,h3,h4,h5,h6,strong,b,p,span,div,button,summary,dt,th,li,a');
+      for (var k = 0; k < all.length; k++) {
+        var t = label(all[k]);
+        if (t.length < 40 && re.test(t) && !all[k].closest('nav,header,footer')) found.push(all[k]);
+      }
+      // The innermost element holding the word, not every element around it.
+      return found.filter(function (el) { return !found.some(function (o) { return o !== el && el.contains(o); }); });
+    }
+    function after(a, b) { return !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); }
+    function isHeading(el) { var t = label(el); return t.length < 40 && (ING.test(t) || METHOD.test(t) || STOP.test(t)); }
+    // Items that follow `start`, up to the next of the other headings.
+    function itemsAfter(start, stops, tags) {
+      var all = document.querySelectorAll(tags);
+      var out = [];
+      for (var k = 0; k < all.length; k++) {
+        var el = all[k];
+        if (!after(start, el) || start.contains(el) || el.closest('nav,header,footer')) continue;
+        if (stops.some(function (s) { return after(s, el) || s === el; })) break;
+        if (isHeading(el)) continue;
+        if (tags === 'p' && el.closest('li')) continue;
+        var t = label(el);
+        if (t && t.length < 1500) out.push(t);
+      }
+      return out;
+    }
+    function fromPage() {
+      var ing = headings(ING)[0];
+      if (!ing) return null;
+      var others = headings(METHOD).concat(headings(STOP)).filter(function (h) { return after(ing, h); })
+        .sort(function (a, b) { return after(a, b) ? -1 : 1; });
+      var ingredients = itemsAfter(ing, others.slice(0, 1), 'li');
+      var method = headings(METHOD).filter(function (h) { return after(ing, h); })[0];
+      // Tabs: "Ingredients | Method" side by side, then the two lists (one may be hidden).
+      if (!ingredients.length && method) {
+        var lists = [].slice.call(document.querySelectorAll('ul,ol')).filter(function (l) {
+          return after(method, l) && !l.closest('nav,header,footer') && !l.parentElement.closest('ul,ol');
+        });
+        if (lists.length) {
+          var lis = function (l) { return [].slice.call(l.querySelectorAll('li')).map(label).filter(Boolean); };
+          return { i: lis(lists[0]).slice(0, 60), s: lists[1] ? lis(lists[1]).slice(0, 40) : [] };
+        }
+      }
+      var methodSteps = [];
+      if (method) {
+        var stops = headings(STOP).filter(function (h) { return after(method, h); });
+        methodSteps = itemsAfter(method, stops.slice(0, 1), 'li');
+        if (!methodSteps.length) methodSteps = itemsAfter(method, stops.slice(0, 1), 'p');
+      }
+      return { i: ingredients.slice(0, 60), s: methodSteps.slice(0, 40) };
+    }
+
+    var page = null;
+    if (!recipe || !list(recipe.recipeIngredient || recipe.ingredients).map(text).filter(Boolean).length
+        || !steps(recipe.recipeInstructions).length) {
+      try { page = fromPage(); } catch (e) { page = null; }
+    }
+    if (!recipe && !(page && page.i.length >= 2)) return null;
+    recipe = recipe || {};
     function image(x) { x = list(x)[0]; return typeof x === 'string' ? x : (x && (x.url || x.contentUrl)) || ''; }
+    function meta(name) { var m = document.querySelector('meta[property="' + name + '"],meta[name="' + name + '"]'); return m ? m.getAttribute('content') || '' : ''; }
+    var h1 = document.querySelector('h1');
+    var ings = list(recipe.recipeIngredient || recipe.ingredients).map(text).filter(Boolean);
+    var method = steps(recipe.recipeInstructions);
     return {
-      n: text(recipe.name),
-      i: list(recipe.recipeIngredient || recipe.ingredients).map(text).filter(Boolean),
-      s: steps(recipe.recipeInstructions),
-      p: image(recipe.image),
+      n: text(recipe.name) || (h1 ? label(h1) : '') || meta('og:title') || document.title,
+      i: ings.length ? ings : (page ? page.i : []),
+      s: method.length ? method : (page ? page.s : []),
+      p: image(recipe.image) || meta('og:image'),
       u: location.href.split('#')[0],
       h: location.hostname.replace(/^www\./, ''),
       c: list(recipe.recipeCategory).map(text).join(', '),
