@@ -16,6 +16,18 @@ const pages = {
     <div class="ing"><div><span>500g</span> <span>frozen mixed berries</span></div><div><span>2 tbsp</span> <span>honey</span></div><div>300ml thickened cream</div></div>
     <div><h4>Method</h4><div><p>Blend berries with honey.</p><p>Whip the cream and spoon on top.</p></div></div>
     <div><h3>Shop the recipe</h3><div>Blender $99</div></div>`,
+  'Kitchen Warehouse style': `<script type="application/ld+json">{"@context":"https://schema.org","@type":"Recipe","name":"Berry Pavlova Slushy with Vanilla Cream Float","image":"https://x/y.jpg"}</script>
+    <nav><ul><li>Home</li><li>Recipes and tips</li></ul></nav><h1>Berry Pavlova Slushy With Vanilla Cream Float</h1>
+    <div class="ingredients"><div class="head"><span>10</span> <span>Ingredients</span></div>
+      <div class="row"><p>350mL Old Young's Pavlova Vodka, chilled</p></div><div class="row"><p>200g frozen mixed berries</p></div>
+      <div class="row"><p>1 cup cranberry juice, chilled</p></div><div class="row"><p>½ cup simple syrup (see tip)</p></div>
+      <div class="row"><p>1 cup thickened cream, chilled</p></div><div class="row"><p>Freeze-dried strawberries, finely grated</p></div></div>
+    <h2>Method</h2>
+    <div class="step"><span class="n">1</span><h3>Step 01</h3><p>Place the vodka, frozen berries, cranberry juice, simple syrup, lime juice and cold water in a blender. Blend until smooth.</p></div>
+    <div class="step"><span class="n">2</span><h3>Step 02</h3><p>Pour into the slushy maker and select the slushy setting.</p></div>
+    <div class="step"><span class="n">3</span><h3>Step 03</h3><p>Whip the cream, icing sugar and vanilla until soft peaks form.</p></div>
+    <div class="tip"><p>Recipe tip</p><p>To make the simple syrup, stir equal quantities of caster sugar and water.</p></div>
+    <h2>Categories</h2><a>Non-alcoholic drinks</a><h2>Tags</h2><a>Christmas</a>`,
   'not a recipe': `<h1>Shop sale</h1><ul><li>Pans</li></ul>`,
 };
 (async () => {

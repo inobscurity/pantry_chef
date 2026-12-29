@@ -47,9 +47,10 @@
 
     // The page itself, for sites whose recipe details are missing or incomplete: the lists under
     // the "Ingredients" heading, and the steps under "Method" (or "Instructions", "Directions").
-    var ING = /^(?:ingredients?|what you(?:'|’)?ll need|you(?:'|’)?ll need|you will need)\s*:?$/i;
-    var METHOD = /^(?:method|instructions?|directions?|steps|preparation|how to make(?: it)?|to make)\s*:?$/i;
-    var STOP = /^(?:notes?|tips?|nutrition|serving suggestions?|you might also like|related|share|reviews?|comments?|equipment|shop the|products?)\b/i;
+    // "Ingredients", "10 Ingredients", "Ingredients (serves 4)", "What you'll need"…
+    var ING = /^(?:\d+\s+)?(?:ingredients?(?:\s*\(.{0,30}\))?|what you(?:'|’)?ll need|you(?:'|’)?ll need|you will need)\s*:?$/i;
+    var METHOD = /^(?:\d+\s+)?(?:method|instructions?|directions?|steps|preparation|how to make(?: it)?|to make)\s*:?$/i;
+    var STOP = /^(?:notes?|tips?|recipe (?:tips?|notes?)|cook(?:'|’)?s (?:tips?|notes?)|categories|tags|nutrition|serving suggestions?|you might also like|related|share|reviews?|comments?|equipment|shop the|products?)\b/i;
     function label(el) { return (el.textContent || '').replace(/\s+/g, ' ').trim(); }
     function headings(re) {
       var found = [];
@@ -73,8 +74,8 @@
         if (stops.some(function (s) { return after(s, el) || s === el; })) break;
         if (isHeading(el)) continue;
         if (tags === 'p' && el.closest('li')) continue;
-        var t = label(el);
-        if (t && t.length < 1500) out.push(t);
+        var t = label(el).replace(/^step\s*\d+\s*[.:)-]?\s*/i, '');
+        if (t && t.length < 1500 && !/^\d+$/.test(t)) out.push(t);
       }
       return out;
     }
