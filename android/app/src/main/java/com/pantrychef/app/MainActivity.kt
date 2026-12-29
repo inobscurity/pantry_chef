@@ -268,7 +268,9 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "Saved to My recipes", Toast.LENGTH_SHORT).show()
                     closeBrowser()
                 } else {
-                    Toast.makeText(this, "That recipe couldn't be saved.", Toast.LENGTH_LONG).show()
+                    // Pantry Chef answers with the reason (no ingredient list, storage full…).
+                    val why = if (ok != null && ok.startsWith("\"")) jsString(ok) else ""
+                    Toast.makeText(this, why.ifEmpty { "That recipe couldn't be saved." }, Toast.LENGTH_LONG).show()
                 }
             }
         }

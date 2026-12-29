@@ -78,6 +78,21 @@
       }
       return out;
     }
+    // The text lines after `start` (the innermost elements holding text), up to the next heading.
+    function linesAfter(start, stops) {
+      var all = document.querySelectorAll('p,div,td,dd,label');
+      var out = [];
+      for (var k = 0; k < all.length && out.length < 60; k++) {
+        var el = all[k];
+        if (!after(start, el) || start.contains(el) || el.closest('nav,header,footer,script,style,button,a')) continue;
+        if (stops.some(function (s) { return after(s, el) || s === el || el.contains(s); })) break;
+        if (el.querySelector('p,div,td,dd,li,ul,ol,table,h1,h2,h3,h4,h5,h6')) continue;   // not the innermost line
+        var t = label(el);
+        if (!t || t.length > 200 || isHeading(el) || out.indexOf(t) >= 0) continue;
+        out.push(t);
+      }
+      return out;
+    }
     function fromPage() {
       var ing = headings(ING)[0];
       if (!ing) return null;
@@ -95,6 +110,8 @@
           return { i: lis(lists[0]).slice(0, 60), s: lists[1] ? lis(lists[1]).slice(0, 40) : [] };
         }
       }
+      // Ingredients written as lines of text rather than a list ("500g berries" in a <p> or <div>).
+      if (!ingredients.length) ingredients = linesAfter(ing, others.slice(0, 1));
       var methodSteps = [];
       if (method) {
         var stops = headings(STOP).filter(function (h) { return after(method, h); });
@@ -147,15 +164,18 @@
 
   // ---- saved recipes ----------------------------------------------------------------
 
+  // Saved recipes live in IndexedDB where it's available (js/store.js): localStorage holds only ~5 MB.
+  const defaultStorage = () => (root.PantryStore && root.PantryStore.storage) || root.localStorage;
+
   function load(storage) {
     try {
-      const list = JSON.parse((storage || root.localStorage).getItem(KEY) || '[]');
+      const list = JSON.parse((storage || defaultStorage()).getItem(KEY) || '[]');
       return Array.isArray(list) ? list : [];
     } catch (_) { return []; }
   }
 
   function store(list, storage) {
-    try { (storage || root.localStorage).setItem(KEY, JSON.stringify(list)); return true; } catch (_) { return false; }
+    try { (storage || defaultStorage()).setItem(KEY, JSON.stringify(list)); return true; } catch (_) { return false; }
   }
 
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
@@ -173,11 +193,16 @@
    * Returns the saved recipe, or null if it isn't a usable recipe. Saving the same page again
    * replaces the earlier copy.
    */
+  // Why the last save failed: 'no-ingredients', 'no-name' or 'storage'.
+  let lastError = '';
+
   function save(details, { storage, parseIngredient } = {}) {
-    if (!details || typeof details !== 'object') return null;
+    lastError = '';
+    if (!details || typeof details !== 'object') { lastError = 'no-name'; return null; }
     const name = short(details.n, 150).trim();
     const lines = Array.isArray(details.i) ? details.i.slice(0, 60).map((x) => short(x, 200).trim()).filter(Boolean) : [];
-    if (!name || !lines.length) return null;
+    if (!name) { lastError = 'no-name'; return null; }
+    if (!lines.length) { lastError = 'no-ingredients'; return null; }
     const parse = parseIngredient || ((line) => ({ name: line, measure: '' }));
     const url = safeUrl(details.u);
     const recipe = {
@@ -195,7 +220,9 @@
     };
     const list = load(storage).filter((r) => r.id !== recipe.id);
     list.unshift(recipe);
-    return store(list, storage) ? recipe : null;
+    if (store(list, storage)) return recipe;
+    lastError = 'storage';
+    return null;
   }
 
   function remove(id, storage) {
@@ -293,7 +320,7 @@
     return { added, updated, skipped };
   }
 
-  const api = { bookmarkHref, extractorCode, save, remove, all, findRecipes, exportAll, importAll, _internal: { extract, duration, load, markGarnish, clean } };
+  const api = { bookmarkHref, extractorCode, save, remove, all, findRecipes, exportAll, importAll, lastError: () => lastError, _internal: { extract, duration, load, markGarnish, clean } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MyRecipes = api;
 })(typeof self !== 'undefined' ? self : this);

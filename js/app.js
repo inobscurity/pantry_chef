@@ -27,17 +27,20 @@
 
   // ---- small helpers ----------------------------------------------------------------
 
+  // My recipes and Favourites are kept in IndexedDB (js/store.js); the rest in localStorage.
+  const storage = () => window.PantryStore ? window.PantryStore.storage : localStorage;
+
   function load(key, fallback) {
     try {
-      const v = localStorage.getItem('pantrychef:' + key);
+      const v = storage().getItem('pantrychef:' + key);
       return v == null ? fallback : JSON.parse(v);
     } catch (_) { return fallback; }
   }
   function save(key, value) {
-    try { localStorage.setItem('pantrychef:' + key, JSON.stringify(value)); } catch (_) { /* ignore */ }
+    try { storage().setItem('pantrychef:' + key, JSON.stringify(value)); return true; } catch (_) { return false; }
   }
   function forget(key) {
-    try { localStorage.removeItem('pantrychef:' + key); } catch (_) { /* ignore */ }
+    try { storage().removeItem('pantrychef:' + key); } catch (_) { /* ignore */ }
   }
 
   function el(tag, attrs, ...children) {
@@ -127,13 +130,21 @@
     $('my-recipes').open = true;
   }
 
-  // The Android app's Save button calls this with what it read from the recipe page.
+  const SAVE_ERRORS = {
+    'no-ingredients': "No ingredient list was found on this page. If the ingredients are there, send Claude a screenshot of them.",
+    'no-name': 'No recipe was found on this page.',
+    storage: "This device's storage for Pantry Chef is full. Export a backup, then remove some saved recipes or favourites.",
+  };
+
+  // The Android app's Save button calls this with what it read from the recipe page. It answers
+  // true, or the reason it couldn't save (from app version 6, the app shows that reason).
   window.PantryChefSave = (details) => {
     const saved = window.MyRecipes.save(details, { parseIngredient: window.Wikibooks._internal.parseIngredient });
-    $('save-msg').textContent = saved ? `Saved “${saved.name}” to My recipes.` : "That page's recipe couldn't be saved: it had no ingredient list.";
+    const why = saved ? '' : (SAVE_ERRORS[window.MyRecipes.lastError()] || "That recipe couldn't be saved.");
+    $('save-msg').textContent = saved ? `Saved “${saved.name}” to My recipes.` : why;
     renderMyRecipes();
     if (saved) location.hash = 'recipe/' + encodeURIComponent(saved.id);
-    return !!saved;
+    return saved ? true : why;
   };
 
   // "Add from a web address": in the Android app, the page is opened in its browser and saved
@@ -339,7 +350,17 @@
     e.target.value = '';
   });
 
+  function showStorage() {
+    if (!window.PantryStore) return;
+    const u = window.PantryStore.usage();
+    const mb = (n) => (n * 2 / 1e6).toFixed(1);   // characters take about 2 bytes
+    $('storage-use').textContent = u.database
+      ? `Saved recipes and favourites use ${mb(u.big)} MB, with plenty of room for more.`
+      : `Saved data uses ${mb(u.big + u.small)} MB of about 5 MB this browser allows.` + (u.error ? ` (${u.error})` : '');
+  }
+
   function renderMyRecipes() {
+    showStorage();
     const list = window.MyRecipes.all();
     $('my-summary').textContent = list.length ? `${list.length} saved` : 'none saved yet';
     $('my-list').replaceChildren(...list.map((r) => el('li', null,
@@ -1079,8 +1100,12 @@
   renderSources();
   renderBasics();
   renderPantry();
-  receiveSavedRecipe();
-  renderMyRecipes();
-  renderFavourites();
-  route();
+  // My recipes and Favourites are read from IndexedDB first.
+  const start = () => {
+    receiveSavedRecipe();
+    renderMyRecipes();
+    renderFavourites();
+    route();
+  };
+  (window.PantryStore ? window.PantryStore.ready : Promise.resolve()).then(start, start);
 })();
