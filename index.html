@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Pantry Chef</title>
-  <link rel="stylesheet" href="styles.css?v=202612290902">
+  <link rel="stylesheet" href="styles.css?v=202612290912">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -86,20 +86,22 @@
             <button type="button" id="import-show" class="btn secondary">Import</button>
           </div>
           <div id="export-box" hidden>
-            <p class="hint">Your backup is below. <span class="web-only">Download it as a file, or copy it</span><span class="android-only">Copy it</span>
+            <p class="hint">Your backup is below. <span class="web-only">Download it as a file, or copy it</span><span class="android-only">Save it as a file (Downloads, Google Drive…), or copy it</span>
               and keep it somewhere safe, such as an email to yourself or a note.</p>
             <textarea id="export-text" rows="5" readonly></textarea>
             <div class="actions">
               <button type="button" id="export-copy" class="btn secondary">Copy</button>
               <button type="button" id="export-download" class="btn secondary web-only">Download file</button>
+              <button type="button" id="export-savefile" class="btn secondary" hidden>Save file</button>
             </div>
           </div>
           <div id="import-box" hidden>
-            <p class="hint">Paste a backup here<span class="web-only">, or choose a backup file</span>, then tap Import.</p>
+            <p class="hint">Paste a backup here, or choose a backup file, then tap Import.</p>
             <textarea id="import-text" rows="5" placeholder="Paste the backup text"></textarea>
             <div class="actions">
               <button type="button" id="import-btn" class="btn primary">Import</button>
               <label class="btn secondary web-only file-btn">Choose a file<input type="file" id="import-file" accept=".json,application/json,text/plain" hidden></label>
+              <button type="button" id="import-openfile" class="btn secondary" hidden>Choose a file</button>
             </div>
           </div>
           <p id="backup-msg" class="save-msg" role="status"></p>
@@ -155,15 +157,15 @@
     and the <a href="https://archive.org" target="_blank" rel="noopener">Internet Archive</a>.
   </footer>
 
-  <script src="js/core.js?v=202612290902"></script>
-  <script src="js/mealdb.js?v=202612290902"></script>
-  <script src="js/spoonacular.js?v=202612290902"></script>
-  <script src="js/wikibooks.js?v=202612290902"></script>
-  <script src="js/forkrecipe.js?v=202612290902"></script>
-  <script src="js/books.js?v=202612290902"></script>
-  <script src="js/gov.js?v=202612290902"></script>
-  <script src="js/web.js?v=202612290902"></script>
-  <script src="js/myrecipes.js?v=202612290902"></script>
-  <script src="js/app.js?v=202612290902"></script>
+  <script src="js/core.js?v=202612290912"></script>
+  <script src="js/mealdb.js?v=202612290912"></script>
+  <script src="js/spoonacular.js?v=202612290912"></script>
+  <script src="js/wikibooks.js?v=202612290912"></script>
+  <script src="js/forkrecipe.js?v=202612290912"></script>
+  <script src="js/books.js?v=202612290912"></script>
+  <script src="js/gov.js?v=202612290912"></script>
+  <script src="js/web.js?v=202612290912"></script>
+  <script src="js/myrecipes.js?v=202612290912"></script>
+  <script src="js/app.js?v=202612290912"></script>
 </body>
 </html>

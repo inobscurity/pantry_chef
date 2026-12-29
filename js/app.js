@@ -320,6 +320,17 @@
     $('import-text').focus();
   });
   $('import-btn').addEventListener('click', () => importBackup($('import-text').value));
+
+  // In the Android app (from version 5), files go through the phone's own file picker.
+  const appFiles = () => window.PantryChefAndroid && typeof window.PantryChefAndroid.saveFile === 'function';
+  $('export-savefile').hidden = !appFiles();
+  $('import-openfile').hidden = !appFiles();
+  $('export-savefile').addEventListener('click', () => {
+    window.PantryChefAndroid.saveFile(`pantry-chef-backup-${new Date().toISOString().slice(0, 10)}.json`, backupText());
+  });
+  $('import-openfile').addEventListener('click', () => window.PantryChefAndroid.openFile());
+  window.PantryChefImportText = (text) => importBackup(text);
+  window.PantryChefFileSaved = () => { $('backup-msg').textContent = 'Backup saved. Keep it somewhere safe.'; };
   $('import-file').addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;

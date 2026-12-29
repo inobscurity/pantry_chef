@@ -25,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Pantry Chef as an Android app.
@@ -294,6 +295,81 @@ class MainActivity : Activity() {
         fun saveFromUrl(url: String) {
             runOnUiThread { this@MainActivity.saveFromUrl(url) }
         }
+
+        /** Backup: lets you choose where to save the file (Downloads, Google Drive…). */
+        @JavascriptInterface
+        fun saveFile(name: String, text: String) {
+            runOnUiThread { this@MainActivity.saveFile(name, text) }
+        }
+
+        /** Backup: lets you choose a file to import; its text goes to window.PantryChefImportText. */
+        @JavascriptInterface
+        fun openFile() {
+            runOnUiThread { this@MainActivity.openFile() }
+        }
+    }
+
+    // ---- backup files ------------------------------------------------------------------
+
+    private var pendingSave: String? = null
+
+    private fun saveFile(name: String, text: String) {
+        pendingSave = text
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, name.replace(Regex("[^A-Za-z0-9._-]"), "-").take(80))
+        }
+        try {
+            @Suppress("DEPRECATION") startActivityForResult(intent, REQUEST_SAVE)
+        } catch (_: Exception) {
+            Toast.makeText(this, "This phone has no way to save files.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun openFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"   // a backup can arrive as .json or .txt, from Drive, email or Downloads
+        }
+        try {
+            @Suppress("DEPRECATION") startActivityForResult(intent, REQUEST_OPEN)
+        } catch (_: Exception) {
+            Toast.makeText(this, "This phone has no way to choose files.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Deprecated("Activity results still come here for this simple app")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) { pendingSave = null; return }
+        when (requestCode) {
+            REQUEST_SAVE -> {
+                val text = pendingSave ?: return
+                pendingSave = null
+                try {
+                    contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    Toast.makeText(this, "Backup saved", Toast.LENGTH_SHORT).show()
+                    app.evaluateJavascript("window.PantryChefFileSaved && window.PantryChefFileSaved(true)", null)
+                } catch (_: Exception) {
+                    Toast.makeText(this, "The backup couldn't be saved there. Try another place.", Toast.LENGTH_LONG).show()
+                }
+            }
+            REQUEST_OPEN -> {
+                try {
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return
+                    if (bytes.size > MAX_BACKUP) {
+                        Toast.makeText(this, "That file is too big to be a Pantry Chef backup.", Toast.LENGTH_LONG).show()
+                        return
+                    }
+                    val text = String(bytes, Charsets.UTF_8)
+                    app.evaluateJavascript("window.PantryChefImportText && window.PantryChefImportText(${JSONObject.quote(text)})", null)
+                } catch (_: Exception) {
+                    Toast.makeText(this, "That file couldn't be opened.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     private fun isPantryChef(url: Uri): Boolean =
@@ -308,5 +384,8 @@ class MainActivity : Activity() {
         private const val APP_PATH = "/pantry_chef"
         private const val APP_URL = "https://$APP_HOST$APP_PATH/"
         private val ACCENT = Color.parseColor("#C2410C")
+        private const val REQUEST_SAVE = 41
+        private const val REQUEST_OPEN = 42
+        private const val MAX_BACKUP = 20_000_000
     }
 }
